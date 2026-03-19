@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kagiri Secure Vault | Silent.ghost972</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+    <style>
+        :root {
+            --bg: #0a0a0b;
+            --card: #161618;
+            --text: #ffffff;
+            --accent: #4b90ff;
+            --success: #00d084;
+            --danger: #fe2c55;
+            --border: #333;
+        }
+
+        [data-theme="light"] {
+            --bg: #f4f4f9;
+            --card: #ffffff;
+            --text: #1a1a1a;
+            --accent: #0056b3;
+            --border: #ddd;
+        }
+
+        body { 
+            background: var(--bg); color: var(--text); 
+            font-family: 'Segoe UI', sans-serif; transition: 0.3s; margin: 0; padding: 20px; 
+        }
+
+        .container { max-width: 450px; margin: auto; }
+
+        .app-card { 
+            background: var(--card); padding: 30px; border-radius: 20px; 
+            border: 1px solid var(--border); box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        h2 { color: var(--accent); margin-top: 0; font-size: 1.2rem; }
+        
+        input, textarea { 
+            width: 100%; padding: 12px; margin: 10px 0; background: var(--bg); 
+            color: var(--text); border: 1px solid var(--border); border-radius: 8px; box-sizing: border-box; 
+        }
+
+        .btn { 
+            width: 100%; padding: 12px; border-radius: 8px; border: none; 
+            font-weight: bold; cursor: pointer; transition: 0.2s; margin-top: 5px;
+        }
+        .btn-main { background: var(--accent); color: white; }
+        .btn-success { background: var(--success); color: black; }
+        .btn-danger { background: var(--danger); color: white; }
+        
+        .note-item { 
+            background: var(--bg); padding: 15px; border-radius: 10px; 
+            margin-top: 15px; border-left: 4px solid var(--accent); position: relative; 
+        }
+
+        .strike-msg { color: var(--danger); font-size: 0.8rem; font-weight: bold; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <span style="font-weight: 800; letter-spacing: 1px; font-size: 0.8rem; color: var(--accent);">KAGIRI SECURE v2.0</span>
+        <button onclick="toggleTheme()" id="themeBtn" style="background:none; border:none; cursor:pointer; font-size: 1.2rem;">🌙</button>
+    </div>
+
+    <div id="loginScreen" class="app-card" style="text-align: center; margin-top: 50px;">
+        <h2>🛡️ VAULT LOCKED</h2>
+        <input type="password" id="pinInput" maxlength="4" placeholder="ENTER PIN" style="text-align:center; font-size: 1.5rem; letter-spacing: 8px;">
+        <button class="btn btn-main" onclick="checkPin()">UNLOCK SYSTEM</button>
+        <p id="errorMsg" class="strike-msg" style="display:none;"></p>
+    </div>
+
+    <div id="mainApp" style="display: none;">
+        <div class="app-card">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <h2>Secure Entry</h2>
+                <button onclick="logout()" style="background:none; border:1px solid var(--border); color:var(--danger); border-radius:5px; padding:4px 8px; cursor:pointer; font-size:0.7rem;">LOGOUT</button>
+            </div>
+            
+            <input type="text" id="noteTitle" placeholder="Title (e.g., Airtel Money PIN)">
+            <textarea id="noteContent" rows="3" placeholder="Sensitive Information..."></textarea>
+            <button class="btn btn-main" onclick="saveNote()">ENCRYPT & SAVE</button>
+            
+            <div id="noteList"></div>
+
+            <hr style="border:0; border-top:1px solid var(--border); margin: 30px 0;">
+            
+            <button class="btn btn-success" onclick="downloadBackup()">📥 DOWNLOAD BACKUP</button>
+            
+            <div style="margin-top: 20px; padding: 10px; border: 1px dashed var(--border); border-radius: 8px; text-align: center;">
+                <p style="font-size: 0.7rem; color: #888;">Restore from .json file</p>
+                <input type="file" id="importFile" accept=".json" style="font-size: 0.7rem; border: none;">
+                <button class="btn btn-success" style="font-size: 0.8rem;" onclick="importBackup()">📤 RESTORE VAULT</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const SECRET_PIN = "1234"; // Professional Note: In the cloud version, this is hashed.
+    let loginStrikes = 0;
+    const MAX_STRIKES = 5;
+
+    // --- Authentication Logic ---
+    function checkPin() {
+        const input = document.getElementById('pinInput').value;
+        const errorMsg = document.getElementById('errorMsg');
+
+        if (input === SECRET_PIN) {
+            loginStrikes = 0;
+            document.getElementById('loginScreen').style.display = 'none';
+            document.getElementById('mainApp').style.display = 'block';
+            displayNotes();
+        } else {
+            loginStrikes++;
+            const remaining = MAX_STRIKES - loginStrikes;
+            if (loginStrikes >= MAX_STRIKES) { selfDestruct(); }
+            else {
+                errorMsg.style.display = 'block';
+                errorMsg.innerText = `ACCESS DENIED: ${remaining} attempts left.`;
+                document.getElementById('pinInput').value = '';
+            }
+        }
+    }
+
+    function selfDestruct() {
+        localStorage.clear();
+        alert("CRITICAL SECURITY BREACH: DATA WIPED.");
+        location.reload();
+    }
+
+    function logout() {
+        document.getElementById('pinInput').value = '';
+        document.getElementById('mainApp').style.display = 'none';
+        document.getElementById('loginScreen').style.display = 'block';
+        document.getElementById('noteList').innerHTML = '';
+    }
+
+    // --- Core Software Logic ---
+    function saveNote() {
+        const title = document.getElementById('noteTitle').value;
+        const content = document.getElementById('noteContent').value;
+        const pin = document.getElementById('pinInput').value;
+
+        if (title && content) {
+            const encrypted = CryptoJS.AES.encrypt(content, pin).toString();
+            let notes = JSON.parse(localStorage.getItem('kagiri_notes') || '[]');
+            notes.push({ title, content: encrypted });
+            localStorage.setItem('kagiri_notes', JSON.stringify(notes));
+            
+            document.getElementById('noteTitle').value = '';
+            document.getElementById('noteContent').value = '';
+            displayNotes();
+        }
+    }
+
+    function displayNotes() {
+        const list = document.getElementById('noteList');
+        const pin = document.getElementById('pinInput').value;
+        const notes = JSON.parse(localStorage.getItem('kagiri_notes') || '[]');
+        list.innerHTML = '';
+        
+        notes.forEach((n, index) => {
+            try {
+                const bytes = CryptoJS.AES.decrypt(n.content, pin);
+                const originalText = bytes.toString(CryptoJS.enc.Utf8);
+                
+                list.innerHTML += `
+                    <div class="note-item">
+                        <strong>${n.title}</strong><br>
+                        <span style="font-size:0.85rem; color:var(--accent); word-break:break-all;">${originalText}</span>
+                        <div style="margin-top:10px; display:flex; gap:10px;">
+                            <button onclick="copyToClipboard('${originalText}')" style="background:var(--card); color:var(--accent); border:1px solid var(--accent); border-radius:4px; font-size:0.6rem; cursor:pointer; padding:2px 6px;">COPY</button>
+                            <button onclick="deleteNote(${index})" style="background:none; color:var(--danger); border:none; font-size:0.6rem; cursor:pointer;">DELETE</button>
+                        </div>
+                    </div>`;
+            } catch (e) { /* Error handling for decryption */ }
+        });
+    }
+
+    function copyToClipboard(text) {
+        navigator.clipboard.writeText(text);
+        alert("Copied to clipboard!");
+    }
+
+    function deleteNote(index) {
+        let notes = JSON.parse(localStorage.getItem('kagiri_notes') || '[]');
+        notes.splice(index, 1);
+        localStorage.setItem('kagiri_notes', JSON.stringify(notes));
+        displayNotes();
+    }
+
+    // --- Data Portability ---
+    function downloadBackup() {
+        const data = localStorage.getItem('kagiri_notes');
+        if (!data) return alert("No data to backup.");
+        const blob = new Blob([data], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `kagiri_backup_${new Date().toISOString().slice(0,10)}.json`;
+        a.click();
+    }
+
+    function importBackup() {
+        const file = document.getElementById('importFile').files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            localStorage.setItem('kagiri_notes', e.target.result);
+            alert("Backup Restored!");
+            logout();
+        };
+        reader.readAsText(file);
+    }
+
+    // --- UI/UX Logic ---
+    function toggleTheme() {
+        const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+        if (isLight) {
+            document.documentElement.removeAttribute('data-theme');
+            localStorage.setItem('theme', 'dark');
+            document.getElementById('themeBtn').innerText = '🌙';
+        } else {
+            document.documentElement.setAttribute('data-theme', 'light');
+            localStorage.setItem('theme', 'light');
+            document.getElementById('themeBtn').innerText = '☀️';
+        }
+    }
+    
+    if (localStorage.getItem('theme') === 'light') {
+        document.documentElement.setAttribute('data-theme', 'light');
+        document.getElementById('themeBtn').innerText = '☀️';
+    }
+</script>
+</body>
+</html>
